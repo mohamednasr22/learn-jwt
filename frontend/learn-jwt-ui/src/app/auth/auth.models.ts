@@ -1,0 +1,27 @@
+export const UserRoles = {
+  Admin: 'Admin',
+  User: 'User',
+} as const;
+
+export type UserRole = (typeof UserRoles)[keyof typeof UserRoles];
+
+export interface AuthenticatedUser {
+  id: string;
+  email: string;
+  fullName: string;
+  roles: string[];
+}
+
+/** Same shape as the API's LoginResponse (login, register, refresh-token). */
+export interface LoginResponse {
+  accessToken: string;
+  refreshToken: string;
+  expiresAt: string;
+  user: AuthenticatedUser;
+}
+
+export interface RegisterRequest {
+  email: string;
+  password: string;
+  fullName: string;
+}

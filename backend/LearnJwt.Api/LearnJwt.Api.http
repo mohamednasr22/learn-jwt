@@ -1,0 +1,71 @@
+# Walk through the JWT flow (Visual Studio 2022 17.12+ or VS Code "REST Client").
+# Run the requests top to bottom. In Development the access token lives 1 minute.
+
+@host = http://localhost:5080
+
+### 1. Public endpoint: no token needed
+GET {{host}}/api/demo/public
+
+### 2. Protected endpoint without a token -> 401
+GET {{host}}/api/demo/protected
+
+### 3. Log in (demo user seeded in Development)
+# @name login
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "user@learnjwt.local",
+  "password": "User@12345"
+}
+
+### 4. Protected endpoint with the access token -> 200
+GET {{host}}/api/demo/protected
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### 5. Who am I (read from the token's claims)
+GET {{host}}/api/users/me
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### 6. Admin endpoint as a plain user -> 403
+GET {{host}}/api/demo/admin
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### 7. Refresh: trade the refresh token for a new pair (the old one is revoked)
+# @name refresh
+POST {{host}}/api/auth/refresh-token
+Content-Type: application/json
+
+{
+  "token": "{{login.response.body.$.refreshToken}}"
+}
+
+### 8. Re-using the old refresh token now fails -> 400 (rotation)
+POST {{host}}/api/auth/refresh-token
+Content-Type: application/json
+
+{
+  "token": "{{login.response.body.$.refreshToken}}"
+}
+
+### 9. Log out: revokes the current refresh token
+POST {{host}}/api/auth/logout
+Content-Type: application/json
+
+{
+  "token": "{{refresh.response.body.$.refreshToken}}"
+}
+
+### 10. Log in as admin, then call the admin endpoint -> 200
+# @name adminLogin
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "admin@learnjwt.local",
+  "password": "Admin@12345"
+}
+
+###
+GET {{host}}/api/demo/admin
+Authorization: Bearer {{adminLogin.response.body.$.accessToken}}

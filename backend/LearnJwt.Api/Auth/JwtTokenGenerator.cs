@@ -25,6 +25,7 @@ public sealed class JwtTokenGenerator(IOptions<JwtSettings> options, TimeProvide
             new(AppClaimTypes.Subject, user.Id),
             new(AppClaimTypes.Email, user.Email),
             new(AppClaimTypes.Name, user.FullName),
+            new(AppClaimTypes.TenantId, user.TenantId.ToString()),
             new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
         };
         claims.AddRange(user.Roles.Select(role => new Claim(AppClaimTypes.Role, role)));

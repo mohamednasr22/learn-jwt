@@ -1,4 +1,5 @@
 using LearnJwt.Api.Contracts;
+using LearnJwt.Api.Data;
 using LearnJwt.Api.Entities;
 using LearnJwt.Api.Errors;
 using Microsoft.AspNetCore.Identity;
@@ -10,6 +11,7 @@ namespace LearnJwt.Api.Auth;
 /// and a fresh refresh token (<see cref="LoginResponse"/>).
 /// </summary>
 public sealed class AuthService(
+    AppDbContext db,
     UserManager<User> userManager,
     SignInManager<User> signInManager,
     IJwtTokenGenerator jwtTokenGenerator,
@@ -34,10 +36,21 @@ public sealed class AuthService(
         return await IssueTokensAsync(user, ct);
     }
 
+    /// <summary>
+    /// Sign-up creates a new tenant (the company) and makes this user its Admin.
+    /// Further members are added by that Admin (TenantController), not by self-registration.
+    /// </summary>
     public async Task<LoginResponse> RegisterAsync(RegisterRequest request, CancellationToken ct)
     {
         if (await userManager.FindByEmailAsync(request.Email) is not null)
             throw new ConflictException("An account with this email already exists.");
+
+        var now = time.GetUtcNow().UtcDateTime;
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+
+        var tenant = new Tenant { Id = Guid.NewGuid(), Name = request.CompanyName.Trim(), CreatedAt = now };
+        db.Tenants.Add(tenant);
+        await db.SaveChangesAsync(ct);
 
         var user = new User
         {
@@ -45,17 +58,19 @@ public sealed class AuthService(
             Email = request.Email,
             FullName = request.FullName,
             IsActive = true,
-            CreatedAt = time.GetUtcNow().UtcDateTime
+            CreatedAt = now,
+            TenantId = tenant.Id
         };
 
         var created = await userManager.CreateAsync(user, request.Password);
         if (!created.Succeeded)
             throw new BadRequestException(string.Join(" ", created.Errors.Select(e => e.Description)));
 
-        // Self-registration always gets the least privileged role.
-        await userManager.AddToRoleAsync(user, Roles.User);
+        await userManager.AddToRoleAsync(user, Roles.Admin);
+        var response = await IssueTokensAsync(user, ct);
 
-        return await IssueTokensAsync(user, ct);
+        await transaction.CommitAsync(ct);
+        return response;
     }
 
     /// <summary>
@@ -87,8 +102,15 @@ public sealed class AuthService(
 
     private async Task<LoginResponse> IssueTokensAsync(User user, CancellationToken ct)
     {
+        // Checked on login and on every refresh: deactivating a tenant locks all its users out
+        // within one access-token lifetime.
+        var tenant = await db.Tenants.FindAsync([user.TenantId], ct);
+        if (tenant is null || !tenant.IsActive)
+            throw new ForbiddenException("This organisation's account is deactivated.");
+
         var roles = await userManager.GetRolesAsync(user);
-        var authenticatedUser = new AuthenticatedUser(user.Id, user.Email!, user.FullName, roles.ToList().AsReadOnly());
+        var authenticatedUser = new AuthenticatedUser(
+            user.Id, user.Email!, user.FullName, roles.ToList().AsReadOnly(), tenant.Id, tenant.Name);
 
         var accessToken = jwtTokenGenerator.GenerateToken(authenticatedUser);
         var refreshToken = await refreshTokenService.GenerateAsync(user.Id, ct);

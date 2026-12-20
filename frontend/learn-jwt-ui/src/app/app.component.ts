@@ -12,7 +12,10 @@ import { AuthService } from './auth/auth.service';
       <nav>
         @if (auth.isAuthenticated()) {
           <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">Home</a>
+          <a routerLink="/notes" routerLinkActive="active">Notes</a>
+          @if (auth.isAdmin()) { <a routerLink="/team" routerLinkActive="active">Team</a> }
           <a routerLink="/admin" routerLinkActive="active">Admin</a>
+          <span class="tenant">{{ auth.tenantName() }}</span>
           <span class="muted">{{ auth.user()?.fullName }}</span>
           <button class="btn small" type="button" (click)="auth.logout()">Log out</button>
         } @else {

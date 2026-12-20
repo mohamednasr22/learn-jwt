@@ -32,8 +32,9 @@ import { errorMessage } from '../core/api';
 
         <div class="demo">
           <span class="muted">Demo accounts:</span>
-          <button class="btn small" type="button" (click)="fill('user@learnjwt.local', 'User@12345')">User</button>
-          <button class="btn small" type="button" (click)="fill('admin@learnjwt.local', 'Admin@12345')">Admin</button>
+          <button class="btn small" type="button" (click)="fill('user@learnjwt.local', 'User@12345')">Acme User</button>
+          <button class="btn small" type="button" (click)="fill('admin@learnjwt.local', 'Admin@12345')">Acme Admin</button>
+          <button class="btn small" type="button" (click)="fill('admin@globex.local', 'Admin@12345')">Globex Admin</button>
         </div>
 
         <p class="muted center">No account? <a routerLink="/register">Create one</a></p>
@@ -65,6 +66,7 @@ export class LoginComponent {
     this.auth.login(email, password).subscribe({
       next: () => {
         const returnUrl = this.route.snapshot.queryParamMap.get('returnUrl') || '/';
+        console.log(`Login successful, redirecting to ${returnUrl}`);
         void this.router.navigateByUrl(returnUrl);
       },
       error: err => {

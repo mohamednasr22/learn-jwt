@@ -11,12 +11,16 @@ import { errorMessage } from '../core/api';
   template: `
     <div class="auth-page">
       <div class="card auth-card">
-        <h1>Create an account</h1>
-        <p class="muted">New accounts get the <b>User</b> role and are signed in right away.</p>
+        <h1>Create your company</h1>
+        <p class="muted">Sign-up creates a new tenant. You become its <b>Admin</b> and can add your team later.</p>
 
         @if (error()) { <div class="alert danger">{{ error() }}</div> }
 
         <form class="stack" [formGroup]="form" (ngSubmit)="submit()">
+          <div class="field">
+            <label for="companyName">Company name</label>
+            <input id="companyName" class="input" formControlName="companyName" autocomplete="organization" />
+          </div>
           <div class="field">
             <label for="fullName">Full name</label>
             <input id="fullName" class="input" formControlName="fullName" autocomplete="name" />
@@ -47,6 +51,7 @@ export class RegisterComponent {
   readonly busy = signal(false);
   readonly error = signal<string | null>(null);
   readonly form = inject(FormBuilder).nonNullable.group({
+    companyName: ['', [Validators.required, Validators.maxLength(100)]],
     fullName: ['', [Validators.required, Validators.maxLength(100)]],
     email: ['', [Validators.required, Validators.email]],
     password: ['', [Validators.required, Validators.minLength(8)]],

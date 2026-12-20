@@ -4,6 +4,7 @@ using LearnJwt.Api.Data;
 using LearnJwt.Api.Entities;
 using LearnJwt.Api.Errors;
 using LearnJwt.Api.Extensions;
+using LearnJwt.Api.MultiTenancy;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi.Models;
@@ -25,6 +26,10 @@ builder.Services
     .AddRoles<IdentityRole>()
     .AddEntityFrameworkStores<AppDbContext>()
     .AddSignInManager();
+
+// ---- Multi-tenancy: the tenant comes from the token's "tenant_id" claim ----
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<ITenantContext, ClaimsTenantContext>();
 
 // ---- JWT ----
 builder.Services.AddJwtAuthentication(builder.Configuration);
@@ -77,7 +82,7 @@ builder.Services.AddSwaggerGen(options =>
 
 var app = builder.Build();
 
-await DbSeeder.SeedAsync(app.Services, includeDemoUsers: app.Environment.IsDevelopment());
+await DbSeeder.SeedAsync(app.Services, includeDemoData: app.Environment.IsDevelopment());
 
 app.UseExceptionHandler();
 

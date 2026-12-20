@@ -66,6 +66,43 @@ logout           ──► POST /api/auth/logout { token }  revokes the refresh 
 | `GET /api/demo/protected`, `GET /api/users/me` | any signed-in user (fallback policy, no attribute needed) |
 | `GET /api/demo/admin` | `[Authorize(Roles = "Admin")]` |
 
+## Multi-tenancy by claim
+
+One database shared by all tenants (companies); every tenant-owned row has a `TenantId` column.
+The tenant of a request comes **only** from the signed `tenant_id` claim in the access token, never
+from the URL, a header or the request body, so a client cannot switch tenants.
+
+```
+login ──► token { sub, role, tenant_id: <user.TenantId> }
+request ──► ClaimsTenantContext reads tenant_id
+         ──► AppDbContext query filter:  WHERE TenantId = @tenant   (reads)
+         ──► AppDbContext.SaveChanges:   stamps TenantId on insert, blocks cross-tenant writes
+```
+
+| Piece | File |
+|---|---|
+| `ITenantEntity`, `ITenantContext`, `ClaimsTenantContext` | `MultiTenancy/TenantContext.cs` |
+| Global query filter + SaveChanges rules | `Data/AppDbContext.cs` |
+| `tenant_id` claim; fallback policy requires it | `Auth/JwtTokenGenerator.cs`, `Extensions/JwtAuthenticationExtensions.cs` |
+| Tenant must be active on login / refresh; sign-up creates a tenant | `Auth/AuthService.cs` |
+| Template tenant-owned resource (no tenant code inside) | `Entities/Note.cs`, `Controllers/NotesController.cs` |
+| Tenant info, members, Admin adds members | `Controllers/TenantController.cs` |
+
+**To make a new entity tenant-owned:** implement `ITenantEntity`, add a `DbSet`, add a migration.
+Nothing else: the filter and the stamping apply automatically.
+
+Demo tenants (Development): **Acme Corp** (`admin@learnjwt.local`, `user@learnjwt.local`) and
+**Globex Inc** (`admin@globex.local` / `Admin@12345`). Each sees only its own notes and members;
+another tenant's note id returns 404.
+
+Notes:
+- `User` is not an `ITenantEntity` (login has to find the user before a tenant is known), so user
+  queries filter by `TenantId` explicitly. Emails are unique across all tenants.
+- Background jobs / seeding have no token: set `TenantId` yourself and use `IgnoreQueryFilters()`
+  where you really need to cross tenants.
+- Deactivating a tenant (`tenants.IsActive = 0`) stops login and refresh; open sessions end when
+  their access token expires.
+
 ## Differences from CRM.Medical
 
 - One project and an `AuthService` instead of Clean Architecture + MediatR handlers (same logic).

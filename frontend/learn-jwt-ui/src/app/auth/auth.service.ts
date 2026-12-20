@@ -13,7 +13,8 @@ export class AuthService {
   private readonly router = inject(Router);
   private readonly base = inject(API_BASE_URL);
 
-  private readonly _session = signal<LoginResponse | null>(readSession());
+  // A session saved before multi-tenancy has no tenant: drop it so the user signs in again.
+  private readonly _session = signal<LoginResponse | null>(readSession()?.user.tenantId ? readSession() : null);
   private refresh$: Observable<LoginResponse> | null = null;
 
   readonly session = this._session.asReadonly();
@@ -21,6 +22,7 @@ export class AuthService {
   readonly roles = computed(() => this._session()?.user.roles ?? []);
   readonly isAuthenticated = computed(() => this._session() !== null);
   readonly isAdmin = computed(() => this.roles().includes('Admin'));
+  readonly tenantName = computed(() => this._session()?.user.tenantName ?? null);
 
   /** How many silent refreshes happened in this tab (shown on the home page). */
   readonly refreshCount = signal(0);

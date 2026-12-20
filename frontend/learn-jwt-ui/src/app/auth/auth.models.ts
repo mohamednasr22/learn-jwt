@@ -10,6 +10,8 @@ export interface AuthenticatedUser {
   email: string;
   fullName: string;
   roles: string[];
+  tenantId: string;
+  tenantName: string;
 }
 
 /** Same shape as the API's LoginResponse (login, register, refresh-token). */
@@ -24,4 +26,6 @@ export interface RegisterRequest {
   email: string;
   password: string;
   fullName: string;
+  /** Sign-up creates this company (tenant) and makes the user its Admin. */
+  companyName: string;
 }

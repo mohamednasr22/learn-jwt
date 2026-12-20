@@ -19,6 +19,7 @@ public sealed class UsersController : ControllerBase
             email = User.FindFirst(AppClaimTypes.Email)?.Value,
             fullName = User.Identity?.Name,
             roles = User.FindAll(AppClaimTypes.Role).Select(c => c.Value),
+            tenantId = User.FindFirst(AppClaimTypes.TenantId)?.Value,
             tokenExpiresAt = exp is null ? (DateTimeOffset?)null : DateTimeOffset.FromUnixTimeSeconds(long.Parse(exp))
         });
     }

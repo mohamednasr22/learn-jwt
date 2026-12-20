@@ -8,5 +8,8 @@ public class User : IdentityUser
     public bool IsActive { get; set; } = true;
     public DateTime CreatedAt { get; set; }
 
+    public Guid TenantId { get; set; }
+    public Tenant Tenant { get; set; } = null!;
+
     public ICollection<RefreshToken> RefreshTokens { get; set; } = [];
 }

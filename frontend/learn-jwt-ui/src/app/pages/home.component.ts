@@ -25,6 +25,7 @@ interface CallResult {
         <h2>Signed in as</h2>
         <p class="big">{{ auth.user()?.fullName }}</p>
         <p class="muted">{{ auth.user()?.email }}</p>
+        <p class="muted">Tenant: <b>{{ auth.tenantName() }}</b></p>
         <p>
           @for (role of auth.roles(); track role) { <span class="badge">{{ role }}</span> }
         </p>

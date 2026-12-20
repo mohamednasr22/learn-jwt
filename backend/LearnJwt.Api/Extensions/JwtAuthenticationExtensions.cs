@@ -87,12 +87,13 @@ public static class JwtAuthenticationExtensions
                 };
             });
 
-        // Deny by default: every endpoint needs a signed-in user unless it is explicitly
-        // marked [AllowAnonymous] (login, register, refresh-token, logout, health).
+        // Deny by default: every endpoint needs a signed-in user WITH a tenant unless it is
+        // explicitly marked [AllowAnonymous] (login, register, refresh-token, logout, health).
         services.AddAuthorization(options =>
         {
             options.FallbackPolicy = new AuthorizationPolicyBuilder()
                 .RequireAuthenticatedUser()
+                .RequireClaim(AppClaimTypes.TenantId)
                 .Build();
         });
 

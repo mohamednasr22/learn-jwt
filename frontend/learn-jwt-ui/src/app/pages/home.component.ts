@@ -40,6 +40,12 @@ interface CallResult {
           <p class="muted">The next API call gets a 401; the interceptor refreshes and retries it.</p>
         }
         <p class="muted">…{{ tokenTail() }} · silent refreshes: {{ auth.refreshCount() }}</p>
+        <p>
+          <span class="badge" [class.dpop]="isDPoP()">{{ auth.session()?.tokenType ?? 'Bearer' }}</span>
+          @if (isDPoP()) {
+            <span class="muted">Token is bound to this tab's key pair (DPoP / RFC 9449)</span>
+          }
+        </p>
       </section>
     </div>
 
@@ -89,6 +95,7 @@ export class HomeComponent {
   });
   readonly tokenTail = computed(() => this.auth.session()?.accessToken.slice(-16) ?? '');
 
+  readonly isDPoP = computed(() => this.auth.session()?.tokenType === 'DPoP');
   readonly busy = signal(false);
   readonly result = signal<CallResult | null>(null);
 

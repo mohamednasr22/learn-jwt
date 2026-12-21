@@ -20,6 +20,8 @@ export interface LoginResponse {
   refreshToken: string;
   expiresAt: string;
   user: AuthenticatedUser;
+  /** "DPoP" when the token is proof-of-possession bound, "Bearer" otherwise. */
+  tokenType: 'Bearer' | 'DPoP';
 }
 
 export interface RegisterRequest {

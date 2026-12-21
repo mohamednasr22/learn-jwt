@@ -72,6 +72,7 @@ code { background: var(--bg); padding: 1px 5px; border-radius: 4px; }
   background: var(--note-bg); color: var(--primary); margin-right: 6px;
 }
 .badge.danger { background: var(--danger-bg); color: var(--danger); }
+.badge.dpop { background: #e7f5ee; color: #1a7742; }
 
 .alert { padding: 10px 12px; border-radius: 8px; margin-top: 12px; }
 .alert.danger { background: var(--danger-bg); color: var(--danger); }

@@ -18,7 +18,8 @@ public sealed class AuthService(
     IRefreshTokenService refreshTokenService,
     TimeProvider time)
 {
-    public async Task<LoginResponse> LoginAsync(LoginRequest request, CancellationToken ct)
+    public async Task<LoginResponse> LoginAsync(
+        LoginRequest request, string? dpopJkt, CancellationToken ct)
     {
         var user = await userManager.FindByEmailAsync(request.Email)
             ?? throw new BadRequestException("Invalid email or password.");
@@ -33,14 +34,15 @@ public sealed class AuthService(
         if (!user.IsActive)
             throw new ForbiddenException("Account is deactivated. Please contact an administrator.");
 
-        return await IssueTokensAsync(user, ct);
+        return await IssueTokensAsync(user, dpopJkt, ct);
     }
 
     /// <summary>
     /// Sign-up creates a new tenant (the company) and makes this user its Admin.
     /// Further members are added by that Admin (TenantController), not by self-registration.
     /// </summary>
-    public async Task<LoginResponse> RegisterAsync(RegisterRequest request, CancellationToken ct)
+    public async Task<LoginResponse> RegisterAsync(
+        RegisterRequest request, string? dpopJkt, CancellationToken ct)
     {
         if (await userManager.FindByEmailAsync(request.Email) is not null)
             throw new ConflictException("An account with this email already exists.");
@@ -67,7 +69,7 @@ public sealed class AuthService(
             throw new BadRequestException(string.Join(" ", created.Errors.Select(e => e.Description)));
 
         await userManager.AddToRoleAsync(user, Roles.Admin);
-        var response = await IssueTokensAsync(user, ct);
+        var response = await IssueTokensAsync(user, dpopJkt, ct);
 
         await transaction.CommitAsync(ct);
         return response;
@@ -77,7 +79,8 @@ public sealed class AuthService(
     /// Rotation: the presented refresh token is revoked and a new pair is issued,
     /// so each refresh token works exactly once.
     /// </summary>
-    public async Task<LoginResponse> RefreshAsync(string refreshToken, CancellationToken ct)
+    public async Task<LoginResponse> RefreshAsync(
+        string refreshToken, string? dpopJkt, CancellationToken ct)
     {
         var userId = await refreshTokenService.ValidateAndGetUserIdAsync(refreshToken, ct)
             ?? throw new BadRequestException("Invalid or expired refresh token.");
@@ -90,7 +93,7 @@ public sealed class AuthService(
 
         await refreshTokenService.RevokeAsync(refreshToken, ct);
 
-        return await IssueTokensAsync(user, ct);
+        return await IssueTokensAsync(user, dpopJkt, ct);
     }
 
     /// <summary>
@@ -100,7 +103,8 @@ public sealed class AuthService(
     public Task LogoutAsync(string refreshToken, CancellationToken ct) =>
         refreshTokenService.RevokeAsync(refreshToken, ct);
 
-    private async Task<LoginResponse> IssueTokensAsync(User user, CancellationToken ct)
+    private async Task<LoginResponse> IssueTokensAsync(
+        User user, string? dpopJkt, CancellationToken ct)
     {
         // Checked on login and on every refresh: deactivating a tenant locks all its users out
         // within one access-token lifetime.
@@ -112,9 +116,11 @@ public sealed class AuthService(
         var authenticatedUser = new AuthenticatedUser(
             user.Id, user.Email!, user.FullName, roles.ToList().AsReadOnly(), tenant.Id, tenant.Name);
 
-        var accessToken = jwtTokenGenerator.GenerateToken(authenticatedUser);
+        var accessToken = jwtTokenGenerator.GenerateToken(authenticatedUser, dpopJkt);
         var refreshToken = await refreshTokenService.GenerateAsync(user.Id, ct);
 
-        return new LoginResponse(accessToken.Token, refreshToken, accessToken.ExpiresAt, authenticatedUser);
+        var tokenType = dpopJkt is not null ? "DPoP" : "Bearer";
+        return new LoginResponse(accessToken.Token, refreshToken, accessToken.ExpiresAt,
+            authenticatedUser, tokenType);
     }
 }

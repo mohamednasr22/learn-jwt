@@ -1,5 +1,7 @@
 using System.Text;
+using System.Text.Json;
 using LearnJwt.Api.Auth;
+using LearnJwt.Api.Auth.DPop;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.IdentityModel.Tokens;
@@ -52,6 +54,76 @@ public static class JwtAuthenticationExtensions
 
                 options.Events = new JwtBearerEvents
                 {
+                    // Accept both "Bearer <token>" and "DPoP <token>" authorization schemes.
+                    OnMessageReceived = ctx =>
+                    {
+                        var auth = ctx.Request.Headers.Authorization.FirstOrDefault();
+                        if (auth?.StartsWith("DPoP ", StringComparison.OrdinalIgnoreCase) is true)
+                        {
+                            ctx.Token = auth["DPoP ".Length..];
+                            ctx.HttpContext.Items["DPoP:Scheme"] = true;
+                        }
+                        return Task.CompletedTask;
+                    },
+
+                    // After the JWT is validated, enforce the DPoP binding: if the token has
+                    // cnf.jkt the request must carry a valid DPoP proof from the same key.
+                    OnTokenValidated = ctx =>
+                    {
+                        var cnfClaim = ctx.Principal?.FindFirst("cnf")?.Value;
+                        if (cnfClaim is null) return Task.CompletedTask;
+
+                        string? expectedJkt;
+                        try
+                        {
+                            using var doc = JsonDocument.Parse(cnfClaim);
+                            expectedJkt = doc.RootElement.GetProperty("jkt").GetString();
+                        }
+                        catch
+                        {
+                            ctx.Fail("Access token has a malformed 'cnf' claim.");
+                            return Task.CompletedTask;
+                        }
+
+                        if (ctx.HttpContext.Items["DPoP:Scheme"] is not true)
+                        {
+                            ctx.Fail("This access token is DPoP-bound; use 'Authorization: DPoP <token>'.");
+                            return Task.CompletedTask;
+                        }
+
+                        var proof = ctx.Request.Headers["DPoP"].FirstOrDefault();
+                        if (string.IsNullOrEmpty(proof))
+                        {
+                            ctx.Fail("DPoP-bound token requires a DPoP proof header.");
+                            return Task.CompletedTask;
+                        }
+
+                        var req = ctx.Request;
+                        var requestUri = $"{req.Scheme}://{req.Host}{req.Path}";
+                        var authHeader = ctx.Request.Headers.Authorization.FirstOrDefault();
+                        var accessToken = authHeader?.StartsWith("DPoP ", StringComparison.OrdinalIgnoreCase) is true
+                            ? authHeader["DPoP ".Length..]
+                            : authHeader?["Bearer ".Length..];
+
+                        var validator = ctx.HttpContext.RequestServices
+                            .GetRequiredService<IDPopProofValidator>();
+                        var result = validator.Validate(proof, req.Method, requestUri, accessToken);
+
+                        if (!result.IsValid)
+                        {
+                            ctx.Fail($"Invalid DPoP proof: {result.Error}");
+                            return Task.CompletedTask;
+                        }
+
+                        if (!string.Equals(result.JwkThumbprint, expectedJkt, StringComparison.Ordinal))
+                        {
+                            ctx.Fail("DPoP proof key does not match the token's cnf.jkt binding.");
+                            return Task.CompletedTask;
+                        }
+
+                        return Task.CompletedTask;
+                    },
+
                     // Lets the client tell "expired, go refresh" apart from "bad token".
                     OnAuthenticationFailed = ctx =>
                     {
@@ -64,12 +136,17 @@ public static class JwtAuthenticationExtensions
                         ctx.HandleResponse();
                         ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
                         ctx.Response.ContentType = "application/problem+json";
+                        var detail = !string.IsNullOrEmpty(ctx.ErrorDescription)
+                            ? ctx.ErrorDescription
+                            : !string.IsNullOrEmpty(ctx.AuthenticateFailure?.Message)
+                                ? ctx.AuthenticateFailure.Message
+                                : "A valid Bearer or DPoP token is required.";
                         await ctx.Response.WriteAsJsonAsync(new
                         {
                             type = "https://tools.ietf.org/html/rfc7235#section-3.1",
                             title = "Unauthorized",
                             status = 401,
-                            detail = "A valid Bearer token is required."
+                            detail
                         });
                     },
                     OnForbidden = async ctx =>

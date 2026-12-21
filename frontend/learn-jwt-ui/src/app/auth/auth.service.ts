@@ -13,8 +13,10 @@ export class AuthService {
   private readonly router = inject(Router);
   private readonly base = inject(API_BASE_URL);
 
-  // A session saved before multi-tenancy has no tenant: drop it so the user signs in again.
-  private readonly _session = signal<LoginResponse | null>(readSession()?.user.tenantId ? readSession() : null);
+  // Drop sessions from before multi-tenancy (no tenant) or before DPoP (no tokenType).
+  private readonly _session = signal<LoginResponse | null>(
+    readSession()?.user.tenantId && readSession()?.tokenType ? readSession() : null,
+  );
   private refresh$: Observable<LoginResponse> | null = null;
 
   readonly session = this._session.asReadonly();

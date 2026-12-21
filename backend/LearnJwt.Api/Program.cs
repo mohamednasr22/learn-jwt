@@ -1,5 +1,6 @@
 using System.Threading.RateLimiting;
 using LearnJwt.Api.Auth;
+using LearnJwt.Api.Auth.DPop;
 using LearnJwt.Api.Data;
 using LearnJwt.Api.Entities;
 using LearnJwt.Api.Errors;
@@ -35,6 +36,7 @@ builder.Services.AddScoped<ITenantContext, ClaimsTenantContext>();
 builder.Services.AddJwtAuthentication(builder.Configuration);
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<IJwtTokenGenerator, JwtTokenGenerator>();
+builder.Services.AddSingleton<IDPopProofValidator, DPopProofValidator>();
 builder.Services.AddScoped<IRefreshTokenService, RefreshTokenService>();
 builder.Services.AddScoped<AuthService>();
 
